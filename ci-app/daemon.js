@@ -35,6 +35,28 @@ function httpGet(urlStr) {
     });
 }
 
+function httpPost(urlStr, body) {
+    return new Promise((resolve, reject) => {
+        const url = new URL(urlStr);
+        const buf = Buffer.from(body, "utf8");
+        const opts = {
+            hostname: url.hostname,
+            port: url.port,
+            path: url.pathname,
+            method: "POST",
+            headers: { "Content-Length": buf.length },
+        };
+        const req = http.request(opts, (res) => {
+            let data = "";
+            res.on("data", (c) => (data += c));
+            res.on("end", () => resolve({ status: res.statusCode, body: data }));
+        });
+        req.on("error", reject);
+        req.write(buf);
+        req.end();
+    });
+}
+
 // ── Simple string hash (djb2) ──
 
 function hash(str) {
@@ -53,7 +75,8 @@ async function fetchFileList() {
     return res.body
         .split("\n")
         .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith("ci/") && l !== ".be" && l !== "ci.json");
+        .filter((l) => l && !l.startsWith("ci/") && l !== ".be"
+            && l !== "ci.json" && l !== "index.html" && l !== "builds.json");
 }
 
 // ── Fetch file content ──
@@ -174,12 +197,23 @@ async function runBuild(changedFiles) {
     builds.push(result);
     if (builds.length > 50) builds = builds.slice(-50);
 
-    // persist to disk
+    const json = JSON.stringify(builds, null, 2);
+
+    // persist to disk (fallback)
     fs.mkdirSync(CI_DIR, { recursive: true });
-    fs.writeFileSync(
-        path.join(CI_DIR, "builds.json"),
-        JSON.stringify(builds, null, 2)
-    );
+    fs.writeFileSync(path.join(CI_DIR, "builds.json"), json);
+
+    // persist to beagle via HTTP POST
+    try {
+        const res = await httpPost(BE_URL + "/builds.json", json);
+        if (res.status === 200) {
+            console.log("  posted results to beagle");
+        } else {
+            console.error("  beagle POST returned", res.status);
+        }
+    } catch (e) {
+        console.error("  beagle POST failed:", e.message);
+    }
 
     return result;
 }

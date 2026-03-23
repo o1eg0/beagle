@@ -28,5 +28,9 @@ RUN mkdir build && cd build \
     cd /src/build && make -j$(nproc) be-srv be-cli
 
 COPY ci-app/ /src/ci-app/
+COPY start.sh /src/start.sh
+RUN chmod +x /src/start.sh
 
 EXPOSE 8800 8801
+
+CMD ["/src/start.sh"]

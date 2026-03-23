@@ -10,29 +10,38 @@ Beagle CI watches a Beagle project for code changes and automatically runs build
 
 Two processes run inside a Docker container:
 
-- **be-srv** (port 8800) — Beagle's HTTP server. Reads files from a RocksDB database and serves them over HTTP. When someone does `GET /main.c`, it reconstructs the source text from the stored AST tree.
+- **be-srv** (port 8800) — Beagle's HTTP server. Reads files from RocksDB and serves them over HTTP. Also accepts POST requests to write data back. The dashboard (`index.html`) and build results (`builds.json`) are stored here.
 
-- **daemon.js** (port 8801) — the CI daemon. Every 3 seconds it:
+- **daemon.js** — the CI daemon. Every 3 seconds it:
   1. Fetches the file listing from be-srv
   2. Downloads each file and computes a content hash
   3. Compares hashes with the previous poll
   4. If anything changed — runs the build and test commands from `ci.json`
-  5. Saves the result (pass/fail, logs, timing) to `builds.json`
-  6. Serves a web dashboard on its own HTTP port
+  5. POSTs build results back to be-srv (stored in Beagle)
+  6. Also keeps a local fallback on port 8801
+
+The dashboard and all data live inside Beagle and are served by be-srv.
 
 ### Developer workflow
 
-```
-Developer          Beagle (RocksDB)         CI daemon           Browser
-    |                      |                      |                  |
-    |-- be post main.c --->|                      |                  |
-    |                      |<-- poll GET / --------|                  |
-    |                      |--- content changed -->|                  |
-    |                      |                       |-- gcc && test   |
-    |                      |                       |-- save result   |
-    |                      |                       |                  |
-    |                      |           GET /index.html -------------->|
-    |                      |           GET /builds.json ------------->|
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant BE as Beagle (RocksDB)
+    participant CI as CI daemon
+    participant BR as Browser
+
+    Dev->>BE: be post main.c
+    loop every 3s
+        CI->>BE: GET / (file list)
+        BE-->>CI: content changed
+    end
+    CI->>CI: gcc && test
+    CI->>BE: POST /builds.json
+    BR->>BE: GET /index.html
+    BE-->>BR: html + js
+    BR->>BE: GET /builds.json
+    BE-->>BR: build results
 ```
 
 ## Setup
@@ -45,33 +54,23 @@ Developer          Beagle (RocksDB)         CI daemon           Browser
 
 ```bash
 docker build -t beagle .
-docker run -it -p 8800:8800 -p 8801:8801 beagle bash
+docker run -p 8800:8800 -p 8801:8801 beagle
 ```
 
-The Dockerfile clones librdx from GitHub and builds `be` and `be-srv` automatically.
+This will:
+1. Build librdx (be-srv, be-cli) from source
+2. Create a demo C project with `ci.json`
+3. Import it into Beagle (including `index.html`)
+4. Start be-srv on port 8800
+5. Start the CI daemon
 
-Inside the container:
+Open **http://localhost:8800/index.html** in a browser — the dashboard is served directly from Beagle.
+
+For manual setup inside the container (`docker run -it ... beagle bash`):
 
 ```bash
-# create a test project
-mkdir -p /tmp/testproject
-echo 'int main() { return 0; }' > /tmp/testproject/main.c
-cat > /tmp/testproject/ci.json << 'EOF'
-{"name": "testproject", "build": "gcc-14 -o main main.c", "test": "./main && echo ok"}
-EOF
-
-# import into Beagle
-cd /tmp/testproject
-/src/build/be/be post //testrepo/testproject
-
-# start be-srv
-/src/build/be/be-srv 8800 &
-
-# start CI daemon
-node /src/ci-app/daemon.js &
+/src/start.sh
 ```
-
-Open **http://localhost:8801/** in a browser.
 
 ## Configuration
 
@@ -110,7 +109,7 @@ node daemon.js [be-srv-url] [project-dir]
 
 ## Making changes
 
-To push code changes into Beagle, stop be-srv first (RocksDB allows only one writer):
+To push code changes into Beagle, stop be-srv first (RocksDB allows only one writer at file-system level):
 
 ```bash
 pkill be-srv
@@ -119,13 +118,13 @@ echo 'int main() { return 1; }' > main.c
 /src/build/be/be-srv 8800 &
 ```
 
-The CI daemon will detect the changed content on its next poll and trigger a new build.
+The CI daemon will detect the changed content on its next poll and trigger a new build. Results are automatically POSTed back to be-srv.
 
 ## Known limitations
 
-- **RocksDB single-writer lock**: `be post` and `be-srv` cannot run simultaneously. The server must be stopped before writing.
-- **HTTP POST not implemented in be-srv**: results are served by the daemon's own HTTP server rather than stored back in Beagle.
+- **RocksDB single-writer lock**: `be post` CLI and `be-srv` cannot run simultaneously. Stop the server before using `be post`.
 - **Polling-based**: changes are detected by content hashing every 3 seconds, not by push notifications.
+- **MIME types**: be-srv may serve HTML as `text/plain` — if the browser shows raw HTML, use the fallback dashboard on port 8801.
 
 ## Project structure
 
@@ -133,7 +132,8 @@ The CI daemon will detect the changed content on its next poll and trigger a new
 beagle/
 ├── Dockerfile          # Ubuntu 24.04 + gcc-14 + deps
 ├── README.md
+├── start.sh            # Entrypoint: init + be-srv + daemon
 └── ci-app/
     ├── daemon.js       # CI daemon (Node.js)
-    └── index.html      # Web dashboard
+    └── index.html      # Web dashboard (stored in Beagle)
 ```
