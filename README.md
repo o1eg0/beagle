@@ -1,6 +1,6 @@
 # Beagle CI
 
-Realtime build/CI daemon for [Beagle](https://github.com/gritzko/librdx) — a decentralized source code management system.
+Realtime build/CI daemon for [Beagle](https://github.com/gritzko/librdx)
 
 ## What it does
 
@@ -43,8 +43,6 @@ sequenceDiagram
     BR->>BE: GET /builds.json
     BE-->>BR: build results
 ```
-
-## Setup
 
 ### Build and run
 
