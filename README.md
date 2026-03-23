@@ -46,10 +46,6 @@ sequenceDiagram
 
 ## Setup
 
-### Prerequisites
-
-- Docker
-
 ### Build and run
 
 ```bash

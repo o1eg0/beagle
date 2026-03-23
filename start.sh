@@ -9,7 +9,7 @@ BE=/src/build/be/be
 BE_SRV=/src/build/be/be-srv
 PROJECT=${1:-/tmp/testproject}
 
-# ── create demo project ──
+# create demo project
 
 mkdir -p "$PROJECT"
 cd "$PROJECT"
@@ -33,18 +33,18 @@ fi
 # copy dashboard into the project so it gets stored in beagle
 cp /src/ci-app/index.html "$PROJECT/index.html"
 
-# ── import everything into beagle ──
+# import everything into beagle
 
 $BE post //testrepo/testproject
 echo "project imported into beagle"
 
-# ── start be-srv ──
+# start be-srv
 
 $BE_SRV 8800 &
 sleep 1
 echo "be-srv on :8800"
 
-# ── start CI daemon ──
+# start CI daemon
 
 echo "starting CI daemon on :8801"
 exec node /src/ci-app/daemon.js http://127.0.0.1:8800 "$PROJECT"

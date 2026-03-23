@@ -23,7 +23,7 @@ let prevFiles = {};
 let builds = [];
 let buildNo = 0;
 
-// ── HTTP helpers ──
+// HTTP helpers
 
 function httpGet(urlStr) {
     return new Promise((resolve, reject) => {
@@ -57,7 +57,7 @@ function httpPost(urlStr, body) {
     });
 }
 
-// ── Simple string hash (djb2) ──
+// Simple string hash (djb2)
 
 function hash(str) {
     let h = 5381;
@@ -67,7 +67,7 @@ function hash(str) {
     return h.toString(16);
 }
 
-// ── Fetch file listing from be-srv ──
+// Fetch file listing from be-srv
 
 async function fetchFileList() {
     const res = await httpGet(BE_URL + "/");
@@ -79,7 +79,7 @@ async function fetchFileList() {
             && l !== "ci.json" && l !== "index.html" && l !== "builds.json");
 }
 
-// ── Fetch file content ──
+// Fetch file content
 
 async function fetchFile(name) {
     const res = await httpGet(BE_URL + "/" + encodeURIComponent(name));
@@ -87,7 +87,7 @@ async function fetchFile(name) {
     return res.body;
 }
 
-// ── Fetch CI config from be-srv ──
+// Fetch CI config from be-srv
 
 async function fetchConfig() {
     const defaults = {
@@ -104,7 +104,7 @@ async function fetchConfig() {
     return defaults;
 }
 
-// ── Detect changes ──
+// Detect changes
 
 async function detectChanges() {
     const files = await fetchFileList();
@@ -129,7 +129,7 @@ async function detectChanges() {
     return changed;
 }
 
-// ── Run a shell command ──
+// Run a shell command
 
 function runCommand(cmd, cwd) {
     const start = Date.now();
@@ -151,7 +151,7 @@ function runCommand(cmd, cwd) {
     }
 }
 
-// ── Run build ──
+// Run build
 
 async function runBuild(changedFiles) {
     const config = await fetchConfig();
@@ -218,7 +218,7 @@ async function runBuild(changedFiles) {
     return result;
 }
 
-// ── Poll loop ──
+// Poll loop
 
 async function poll() {
     try {
@@ -232,7 +232,7 @@ async function poll() {
     setTimeout(poll, POLL_INTERVAL);
 }
 
-// ── CI HTTP server (serves index.html + builds.json) ──
+// CI HTTP server (serves index.html + builds.json)
 
 const INDEX_HTML = fs.readFileSync(
     path.join(__dirname, "index.html"),
@@ -258,7 +258,7 @@ const ciServer = http.createServer((req, res) => {
     res.end("not found");
 });
 
-// ── Start ──
+// Start
 
 console.log("Beagle CI Daemon");
 console.log(`  be-srv:   ${BE_URL}`);
